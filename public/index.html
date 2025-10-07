@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Rialo Bounce Game</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+    html,body{height:100%;margin:0;font-family:'Press Start 2P', monospace;overflow:hidden}
+    #game{display:flex;align-items:center;justify-content:center;height:100%;background:linear-gradient(#87CEEB,#eaf6ff)}
+    canvas{background:transparent;box-shadow:0 6px 20px rgba(0,0,0,0.15);border-radius:8px}
+    .ui{position:fixed;left:16px;top:16px;background:rgba(255,255,255,0.9);padding:8px 12px;border-radius:8px;box-shadow:0 4px 10px rgba(0,0,0,0.08)}
+    .ui button{margin-left:8px}
+    .hint{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:rgba(255,255,255,0.9);padding:6px 10px;border-radius:20px}
+    #overlay{
+      position:fixed;inset:0;
+      background:rgba(128,0,128,0);
+      pointer-events:none;
+      transition:background 0.6s ease;
+    }
+    .bubble{
+      position:absolute;
+      border-radius:50%;
+      background:rgba(255,255,255,0.8);
+      pointer-events:none;
+      animation:bubbleUp 1.5s ease-out forwards;
+    }
+    @keyframes bubbleUp{
+      from{transform:translateY(0) scale(1);opacity:1;}
+      to{transform:translateY(-120px) scale(1.5);opacity:0;}
+    }
+    #startScreen, #gameOverScreen {
+      position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
+      background:rgba(0,0,0,0.7);color:white;font-family:'Press Start 2P', monospace;text-align:center;z-index:10;
+    }
+    #startScreen button, #gameOverScreen button {
+      margin-top:20px;padding:10px 20px;font-family:'Press Start 2P', monospace;font-size:12px;
+      cursor:pointer;border:none;border-radius:6px;background:#800080;color:white;
+    }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="c"></canvas>
+  </div>
+
+  <div class="ui">
+    <strong>Score: <span id="score">0</span></strong>
+    <span>⏱️ <span id="timer">10.0</span>s</span>
+  </div>
+  <div class="hint">created by jasondev</div>
+  <div id="overlay"></div>
+
+  <audio id="bgMusic" src="assets/music.mp3" loop></audio>
+
+  <div id="startScreen">
+    <h1>Rialo Bounce Game</h1>
+    <p>Tap the screen or press Space to jump</p>
+    <p>Go for the basket! LFG</p>
+    <button id="startBtn">START</button>
+  </div>
+
+  <div id="gameOverScreen" style="display:none;">
+    <h1>GAME OVER</h1>
+    <p>Score: <span id="finalScore">0</span></p>
+    <button id="restartBtn">RESTART</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const timerEl = document.getElementById('timer');
+    const overlay = document.getElementById('overlay');
+    const bgMusic = document.getElementById('bgMusic');
+
+    const startScreen = document.getElementById('startScreen');
+    const startBtn = document.getElementById('startBtn');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const finalScoreEl = document.getElementById('finalScore');
+    const restartBtn = document.getElementById('restartBtn');
+
+    let W = innerWidth * 0.84;
+    let H = innerHeight * 0.72;
+    const resize = () => {
+      W = Math.min(900, innerWidth * 0.84);
+      H = Math.min(700, innerHeight * 0.72);
+      canvas.width = Math.round(W);
+      canvas.height = Math.round(H);
+    };
+    resize();
+    addEventListener('resize', resize);
+
+    const ballImage = new Image();
+    ballImage.src = 'assets/logo.png';
+
+    const ball = { x: 80, y: H - 60, r: 30, vx: 3, vy: 0 };
+    let gravity = 0.5, bounce = 0.7, direction = 1;
+    const hoop = { side: 'right', x: 0, y: Math.round(H*0.35), w: 120, h: 10, rimThickness: 8, scored: false };
+
+    function placeHoop(side){
+      hoop.side = side;
+      hoop.x = (side === 'right') ? W - 140 : 140;
+      hoop.y = Math.round(H * 0.32);
+      hoop.scored = false;
+    }
+    placeHoop('right');
+
+    let score = 0;
+    let maxTime = 10;
+    let remainingTime = maxTime;
+    let lastFrame = performance.now();
+    let gameOver = false;
+    let gameStarted = false;
+
+    function onJump(){
+      if (!gameStarted) return;
+      if (gameOver) return;
+      ball.vy = -10;
+      direction = (ball.vx >= 0) ? 1 : -1;
+      ball.vx = Math.abs(ball.vx) * direction;
+    }
+
+    canvas.addEventListener('pointerdown', onJump);
+    window.addEventListener('pointerdown', (e)=>{ if(e.target!==canvas) onJump(); });
+    window.addEventListener('keydown', (e)=>{ if(e.code==='Space') onJump(); });
+
+    startBtn.addEventListener('click', ()=>{
+      startScreen.style.display='none';
+      gameStarted = true;
+      restartGame();
+      bgMusic.play();
+    });
+
+    restartBtn.addEventListener('click', ()=>{
+      gameOverScreen.style.display='none';
+      gameStarted = true;
+      restartGame();
+      bgMusic.currentTime = 0;
+      bgMusic.play();
+    });
+
+    function restartGame(){
+      score = 0; scoreEl.textContent = score;
+      ball.x = 80; ball.y = H - 60; ball.vx = 3; ball.vy = 0; direction = 1;
+      placeHoop('right');
+      remainingTime = maxTime = 10;
+      gameOver = false;
+      overlay.style.background = 'rgba(128,0,128,0)';
+      document.querySelectorAll('.bubble').forEach(b=>b.remove());
+    }
+
+    function update(dt){
+      if (!gameStarted || gameOver) return;
+      ball.vy += gravity;
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      const floorY = H - 28;
+      if(ball.y + ball.r > floorY){
+        ball.y = floorY - ball.r;
+        if(Math.abs(ball.vy)>1){ ball.vy = -ball.vy*bounce; } else { ball.vy = 0; }
+      }
+
+      if(ball.x - ball.r < 8){ ball.x = 8+ball.r; ball.vx = Math.abs(ball.vx); }
+      if(ball.x + ball.r > W-8){ ball.x = W-8-ball.r; ball.vx = -Math.abs(ball.vx); }
+
+      const inHoopX = (ball.x > hoop.x - hoop.w/2) && (ball.x < hoop.x + hoop.w/2);
+      const passedRim = ball.y > hoop.y && (ball.y - ball.vy) <= hoop.y;
+      if(inHoopX && passedRim && !hoop.scored){
+        hoop.scored = true;
+        score++;
+        scoreEl.textContent = score;
+        maxTime = Math.max(3, 10 - score*0.5);
+        remainingTime = maxTime;
+        overlay.style.background = 'rgba(128,0,128,0.4)';
+        setTimeout(()=>overlay.style.background='rgba(128,0,128,0)',200);
+        spawnBubbles(hoop.x, hoop.y);
+        setTimeout(()=>placeHoop(hoop.side==='right'?'left':'right'),250);
+      }
+
+      if(hoop.scored && Math.abs(ball.x-hoop.x)>hoop.w*1.2) hoop.scored=false;
+
+      remainingTime -= dt/1000;
+      timerEl.textContent = remainingTime.toFixed(1);
+      if(remainingTime <= 0){
+        gameOver = true;
+        gameStarted = false;
+        timerEl.textContent = '0.0';
+        finalScoreEl.textContent = score;
+        gameOverScreen.style.display='flex';
+        overlay.style.background = 'rgba(0,0,0,0.6)';
+        bgMusic.pause();
+      }
+    }
+
+    function spawnBubbles(x,y){
+      for(let i=0;i<6;i++){
+        const b = document.createElement('div');
+        b.className='bubble';
+        b.style.left=(canvas.offsetLeft+x+Math.random()*20-10)+'px';
+        b.style.top=(canvas.offsetTop+y+Math.random()*10)+'px';
+        const size=6+Math.random()*8;
+        b.style.width=b.style.height=size+'px';
+        document.body.appendChild(b);
+        setTimeout(()=>b.remove(),1500);
+      }
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+      ctx.fillStyle='#f3f3f3';
+      ctx.fillRect(0,H-28,W,28);
+
+      ctx.save();
+      ctx.translate(hoop.x,hoop.y);
+      ctx.fillStyle='rgba(255,255,255,0.98)';
+      ctx.fillRect(-8,-36,16,60);
+      ctx.fillStyle='#b33';
+      ctx.fillRect(-hoop.w/2,0,hoop.w,hoop.rimThickness);
+      ctx.strokeStyle='rgba(255,255,255,0.9)';
+      ctx.lineWidth=1;
+      for(let i=0;i<5;i++){ctx.beginPath();const sx=-hoop.w/2+(i+0.5)*(hoop.w/5);ctx.moveTo(sx,hoop.rimThickness);ctx.quadraticCurveTo(sx,hoop.rimThickness+8,sx,hoop.rimThickness+20);ctx.stroke();}
+      ctx.restore();
+
+      ctx.drawImage(ballImage, ball.x-ball.r, ball.y-ball.r, ball.r*2, ball.r*2);
+
+      ctx.fillStyle='rgba(0,0,0,0.12)';
+      ctx.beginPath();
+      ctx.ellipse(ball.x+6,H-18,ball.r*0.9,8,0,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    function loop(t){
+      const dt = t - lastFrame;
+      lastFrame = t;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop(performance.now());
+  </script>
+</body>
+</html>
